@@ -34,14 +34,45 @@ fun main() {
     val poll = Poll("Ваш любимый язык?", listOf("Kotlin", "Java", "Python"), start, end)
     val system = VotingSystem(poll)
 
+    println("Вопрос: ${poll.question}")
+    println("Варианты ответа:")
+    poll.options.forEachIndexed { i, opt -> println("${i + 1}) ${opt}") }
+
     system.vote("user1", 0)
     system.vote("user1", 1)
     system.vote("user2", 2)
 
-    println(system.results())
-    println(system.totalVotes())
-    println(poll.isActive())
-    println(system.remainingMillis())
+    val res = system.results()
+    val total = system.totalVotes()
+    println("Результаты опроса:")
+    res.forEach { (opt, count) ->
+        val percent = if (total == 0) 0.0 else (count * 1000.0 / total).toInt() / 10.0
+        println("- ${opt}: ${count} (${percent}%)")
+    }
+    println("Всего голосов: ${total}")
+    println("Статус опроса: ${if (poll.isActive()) "активен" else "завершён"}")
+    println("Оставшееся время: ${system.remainingMillis() / 1000} с")
+
+	println("")
+	println("Музыкальный плеер")
+	val playlist = Playlist(
+		listOf(
+			Song("Time", "Pink Floyd", 413),
+			Song("Paranoid Android", "Radiohead", 386),
+			Song("Sultans of Swing", "Dire Straits", 349)
+		)
+	)
+	val player = MusicPlayer(playlist)
+	player.play()
+	player.next()
+	player.pause()
+	player.play()
+	player.previous()
+	player.toggleShuffle(true)
+	player.next()
+    println("Текущая песня: ${player.currentSongInfo()}")
+    println("Статистика прослушиваний:")
+    player.playCounts().forEach { (name, cnt) -> println("- ${name}: ${cnt}") }
 }
 
 data class Exercise(val name: String, val calories: Int)
@@ -83,8 +114,8 @@ data class Poll(
     val endAtMillis: Long
 ) {
     init {
-        require(options.isNotEmpty()) { "Options must not be empty" }
-        require(endAtMillis > startAtMillis) { "End time must be after start time" }
+        require(options.isNotEmpty()) { "Список вариантов не должен быть пустым" }
+        require(endAtMillis > startAtMillis) { "Время окончания должно быть позже времени начала" }
     }
 
     fun isActive(nowMillis: Long = System.currentTimeMillis()): Boolean =
@@ -116,4 +147,72 @@ class VotingSystem(private val poll: Poll) {
 
     fun remainingMillis(nowMillis: Long = System.currentTimeMillis()): Long =
         (poll.endAtMillis - nowMillis).coerceAtLeast(0)
+}
+
+data class Song(val title: String, val artist: String, val durationSeconds: Int)
+
+data class Playlist(val songs: List<Song>) {
+    init { require(songs.isNotEmpty()) { "Плейлист должен содержать хотя бы одну песню" } }
+}
+
+class MusicPlayer(private val playlist: Playlist) {
+	private var isPlaying = false
+	private var currentIndex = 0
+	private var shuffledOrder: MutableList<Int>? = null
+	private val songIdToCount = mutableMapOf<Int, Int>()
+
+	fun play() {
+		isPlaying = true
+		incrementPlayCount(currentIndex)
+	}
+
+	fun pause() { isPlaying = false }
+
+	fun next() {
+		currentIndex = nextIndex()
+		if (isPlaying) incrementPlayCount(currentIndex)
+	}
+
+	fun previous() {
+		currentIndex = previousIndex()
+		if (isPlaying) incrementPlayCount(currentIndex)
+	}
+
+	fun toggleShuffle(enabled: Boolean) {
+		shuffledOrder = if (enabled) {
+			playlist.songs.indices.shuffled().toMutableList()
+		} else null
+		currentIndex = 0
+	}
+
+    fun currentSongInfo(): String {
+		val s = playlist.songs[indexToReal(currentIndex)]
+        return "${s.title} — ${s.artist} (${s.durationSeconds} с)"
+	}
+
+	fun playCounts(): Map<String, Int> = buildMap {
+		playlist.songs.forEachIndexed { idx, s ->
+			put("${s.title} — ${s.artist}", songIdToCount[idx] ?: 0)
+		}
+	}
+
+	private fun nextIndex(): Int {
+		val size = playlist.songs.size
+		val next = (currentIndex + 1) % size
+		return next
+	}
+
+	private fun previousIndex(): Int {
+		val size = playlist.songs.size
+		val prev = if (currentIndex - 1 < 0) size - 1 else currentIndex - 1
+		return prev
+	}
+
+	private fun incrementPlayCount(virtualIndex: Int) {
+		val real = indexToReal(virtualIndex)
+		songIdToCount[real] = (songIdToCount[real] ?: 0) + 1
+	}
+
+	private fun indexToReal(virtualIndex: Int): Int =
+		shuffledOrder?.getOrNull(virtualIndex) ?: virtualIndex
 }
